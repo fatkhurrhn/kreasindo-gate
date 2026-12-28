@@ -24,13 +24,28 @@ var (
 	jwtSecret []byte
 )
 
-const maxSessionsPerUser = 2
+const (
+	maxSessionsPerUser = 2
+	idleTimeout        = 30 * time.Minute
+)
 
 type User struct {
 	ID       int64  `json:"id"`
 	Email    string `json:"email"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+}
+
+type SessionInfo struct {
+	ID             int64     `json:"id"`
+	UserID         int64     `json:"user_id"`
+	Email          string    `json:"email"`
+	Username       string    `json:"username"`
+	Role           string    `json:"role"`
+	UserAgent      string    `json:"user_agent"`
+	LastActivityAt time.Time `json:"last_activity_at"`
+	CreatedAt      time.Time `json:"created_at"`
+	ExpiresAt      time.Time `json:"expires_at"`
 }
 
 type Claims struct {
@@ -64,6 +79,8 @@ func main() {
 	mux.HandleFunc("/api/me", handleMe)
 	mux.HandleFunc("/api/users", handleListUsers)
 	mux.HandleFunc("/api/users/", handleUserAction)
+	mux.HandleFunc("/api/admin/sessions", handleAdminSessions)
+	mux.HandleFunc("/api/admin/sessions/", handleAdminSessionAction)
 
 	handler := withCORS(mux)
 	log.Println("backend listening on :8080")
@@ -140,7 +157,7 @@ func randomToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func createSession(userID int64) (string, error) {
+func createSession(userID int64, userAgent string) (string, error) {
 	tok, err := randomToken()
 	if err != nil {
 		return "", err
@@ -152,20 +169,18 @@ func createSession(userID int64) (string, error) {
 	}
 	defer tx.Rollback(ctx)
 
-	// Hapus sesi kedaluwarsa milik user
 	if _, err := tx.Exec(ctx,
-		`DELETE FROM sessions WHERE user_id=$1 AND expires_at < NOW()`, userID); err != nil {
+		`DELETE FROM sessions WHERE user_id=$1 AND (expires_at < NOW() OR last_activity_at < NOW() - $2::interval)`,
+		userID, fmt.Sprintf("%d minutes", int(idleTimeout.Minutes()))); err != nil {
 		return "", err
 	}
 
-	// Hitung sesi aktif
 	var count int
 	if err := tx.QueryRow(ctx,
 		`SELECT COUNT(*) FROM sessions WHERE user_id=$1`, userID).Scan(&count); err != nil {
 		return "", err
 	}
 
-	// Jika sudah >= 2, hapus yang paling lama (created_at paling awal)
 	if count >= maxSessionsPerUser {
 		toDelete := count - maxSessionsPerUser + 1
 		if _, err := tx.Exec(ctx, `
@@ -179,8 +194,8 @@ func createSession(userID int64) (string, error) {
 
 	expires := time.Now().Add(7 * 24 * time.Hour)
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1,$2,$3)`,
-		userID, hashToken(tok), expires); err != nil {
+		`INSERT INTO sessions (user_id, token_hash, user_agent, expires_at) VALUES ($1,$2,$3,$4)`,
+		userID, hashToken(tok), userAgent, expires); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -202,15 +217,21 @@ func authUser(r *http.Request) (*User, string, error) {
 	if tok == "" {
 		return nil, "", errors.New("missing token")
 	}
+	th := hashToken(tok)
 	var u User
 	err := db.QueryRow(context.Background(), `
 		SELECT u.id, u.email, u.username, u.role
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash=$1 AND s.expires_at > NOW()
-	`, hashToken(tok)).Scan(&u.ID, &u.Email, &u.Username, &u.Role)
+		  AND s.last_activity_at > NOW() - $2::interval
+	`, th, fmt.Sprintf("%d minutes", int(idleTimeout.Minutes()))).Scan(&u.ID, &u.Email, &u.Username, &u.Role)
 	if err != nil {
+		// hapus sesi kedaluwarsa/idle jika ada
+		_, _ = db.Exec(context.Background(), `DELETE FROM sessions WHERE token_hash=$1`, th)
 		return nil, "", errors.New("invalid session")
 	}
+	// update last activity
+	_, _ = db.Exec(context.Background(), `UPDATE sessions SET last_activity_at=NOW() WHERE token_hash=$1`, th)
 	return &u, tok, nil
 }
 
@@ -279,7 +300,11 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
-	tok, err := createSession(u.ID)
+	ua := r.UserAgent()
+	if ua == "" {
+		ua = "unknown"
+	}
+	tok, err := createSession(u.ID, ua)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "session error")
 		return
@@ -350,7 +375,7 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, users)
 }
 
-// DELETE /api/users/{id}/sessions -> force logout user
+// DELETE /api/users/{id}/sessions -> force logout semua sesi user
 func handleUserAction(w http.ResponseWriter, r *http.Request) {
 	u, _, err := authUser(r)
 	if err != nil {
@@ -382,4 +407,73 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sessions revoked"})
+}
+
+// GET /api/admin/sessions -> list semua sesi aktif
+func handleAdminSessions(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	u, _, err := authUser(r)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if u.Role != "admin" {
+		writeErr(w, http.StatusForbidden, "admin only")
+		return
+	}
+	rows, err := db.Query(context.Background(), `
+		SELECT s.id, s.user_id, u.email, u.username, u.role, s.user_agent,
+		       s.last_activity_at, s.created_at, s.expires_at
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.expires_at > NOW()
+		  AND s.last_activity_at > NOW() - $1::interval
+		ORDER BY s.created_at DESC
+	`, fmt.Sprintf("%d minutes", int(idleTimeout.Minutes())))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	defer rows.Close()
+	list := []SessionInfo{}
+	for rows.Next() {
+		var s SessionInfo
+		if err := rows.Scan(&s.ID, &s.UserID, &s.Email, &s.Username, &s.Role,
+			&s.UserAgent, &s.LastActivityAt, &s.CreatedAt, &s.ExpiresAt); err != nil {
+			continue
+		}
+		list = append(list, s)
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+// DELETE /api/admin/sessions/{id} -> force logout satu sesi/device
+func handleAdminSessionAction(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	u, _, err := authUser(r)
+	if err != nil {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	if u.Role != "admin" {
+		writeErr(w, http.StatusForbidden, "admin only")
+		return
+	}
+	idStr := strings.TrimPrefix(r.URL.Path, "/api/admin/sessions/")
+	var id int64
+	if _, err := fmt.Sscan(idStr, &id); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	if _, err := db.Exec(context.Background(),
+		`DELETE FROM sessions WHERE id=$1`, id); err != nil {
+		writeErr(w, http.StatusInternalServerError, "db error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "session revoked"})
 }
