@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
+import NotFound from './components/NotFound'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
@@ -8,6 +9,9 @@ import Overview from './pages/Overview'
 import Profile from './pages/Profile'
 import AdminUsers from './pages/AdminUsers'
 import Sessions from './pages/Sessions'
+import AuditLogs from './pages/AuditLogs'
+import MyActivity from './pages/MyActivity'
+import MySessions from './pages/MySessions'
 
 export default function App() {
   return (
@@ -26,6 +30,8 @@ export default function App() {
           >
             <Route index element={<Overview />} />
             <Route path="profile" element={<Profile />} />
+            <Route path="activity" element={<MyActivity />} />
+            <Route path="my-sessions" element={<MySessions />} />
             <Route
               path="users"
               element={
@@ -42,8 +48,17 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="audit-logs"
+              element={
+                <ProtectedRoute adminOnly>
+                  <AuditLogs />
+                </ProtectedRoute>
+              }
+            />
           </Route>
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

@@ -1,12 +1,45 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
+import { API_BASE } from '../api'
+
+const ADMIN_MENU = [
+  { to: '/dashboard', label: 'Overview' },
+  { to: '/dashboard/profile', label: 'Profile' },
+  { to: '/dashboard/users', label: 'Users' },
+  { to: '/dashboard/sessions', label: 'Sessions' },
+  { to: '/dashboard/audit-logs', label: 'Audit Log' },
+]
+
+const USER_MENU = [
+  { to: '/dashboard', label: 'Overview' },
+  { to: '/dashboard/profile', label: 'Profile' },
+  { to: '/dashboard/activity', label: 'Aktivitas Saya' },
+  { to: '/dashboard/my-sessions', label: 'Sesi Saya' },
+]
+
+const TITLES: Record<string, string> = {
+  '/dashboard': 'Overview',
+  '/dashboard/profile': 'Profile',
+  '/dashboard/users': 'Users',
+  '/dashboard/sessions': 'Sessions',
+  '/dashboard/audit-logs': 'Audit Log',
+  '/dashboard/activity': 'Aktivitas Saya',
+  '/dashboard/my-sessions': 'Sesi Saya',
+}
 
 export default function Dashboard() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [showConfirm, setShowConfirm] = useState(false)
+  const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
+
+  useEffect(() => {
+    if (dark) document.documentElement.classList.add('dark')
+    else document.documentElement.classList.remove('dark')
+    localStorage.setItem('theme', dark ? 'dark' : 'light')
+  }, [dark])
 
   const confirmLogout = async () => {
     setShowConfirm(false)
@@ -14,30 +47,16 @@ export default function Dashboard() {
     navigate('/login')
   }
 
-  const menu = [
-    { to: '/dashboard', label: 'Overview', adminOnly: false },
-    { to: '/dashboard/profile', label: 'Profile', adminOnly: false },
-    { to: '/dashboard/users', label: 'Users', adminOnly: true },
-    { to: '/dashboard/sessions', label: 'Sessions', adminOnly: true },
-  ]
-
-  const visibleMenu = menu.filter((m) => !m.adminOnly || user?.role === 'admin')
-
-  const titles: Record<string, string> = {
-    '/dashboard': 'Overview',
-    '/dashboard/profile': 'Profile',
-    '/dashboard/users': 'Users',
-    '/dashboard/sessions': 'Sessions',
-  }
+  const menu = user?.role === 'admin' ? ADMIN_MENU : USER_MENU
 
   return (
-    <div className="min-h-screen flex bg-gray-100">
-      <aside className="w-56 bg-gray-900 text-white flex flex-col">
+    <div className="min-h-screen flex bg-gray-100 dark:bg-gray-900">
+      <aside className="w-56 bg-gray-900 dark:bg-gray-950 text-white flex flex-col">
         <div className="p-4 text-lg font-bold border-b border-gray-700">
           Kreasindo Gate
         </div>
         <nav className="flex-1 p-2 space-y-1">
-          {visibleMenu.map((m) => {
+          {menu.map((m) => {
             const active = location.pathname === m.to
             return (
               <Link
@@ -63,30 +82,52 @@ export default function Dashboard() {
       </aside>
 
       <div className="flex-1 flex flex-col">
-        <header className="bg-white shadow px-6 py-3 flex justify-between items-center">
-          <span className="font-medium text-gray-700">
-            {titles[location.pathname] || 'Dashboard'}
+        <header className="bg-white dark:bg-gray-800 shadow px-6 py-3 flex justify-between items-center">
+          <span className="font-medium text-gray-700 dark:text-gray-200">
+            {TITLES[location.pathname] || 'Dashboard'}
           </span>
-          <span className="text-sm text-gray-500">
-            {user?.username} ({user?.role})
-          </span>
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => setDark((d) => !d)}
+              className="text-sm text-gray-500 dark:text-gray-300 hover:text-gray-800"
+              title="Toggle dark mode"
+            >
+              {dark ? '☀️' : '🌙'}
+            </button>
+            <div className="flex items-center gap-2">
+              {user?.avatar_url ? (
+                <img
+                  src={API_BASE + user.avatar_url}
+                  alt="avatar"
+                  className="w-8 h-8 rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
+                  {user?.full_name?.charAt(0)?.toUpperCase()}
+                </div>
+              )}
+              <span className="text-sm text-gray-500 dark:text-gray-300">
+                {user?.full_name} ({user?.role})
+              </span>
+            </div>
+          </div>
         </header>
-        <main className="flex-1 p-6 overflow-auto">
+        <main className="flex-1 p-6 overflow-auto dark:text-gray-100">
           <Outlet />
         </main>
       </div>
 
       {showConfirm && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg p-6 w-80">
-            <h2 className="text-lg font-semibold mb-2">Konfirmasi Logout</h2>
-            <p className="text-sm text-gray-600 mb-5">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 w-80">
+            <h2 className="text-lg font-semibold mb-2 dark:text-gray-100">Konfirmasi Logout</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-5">
               Yakin ingin keluar dari akun ini?
             </p>
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => setShowConfirm(false)}
-                className="px-4 py-2 rounded border text-sm hover:bg-gray-50"
+                className="px-4 py-2 rounded border text-sm hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200"
               >
                 Batal
               </button>

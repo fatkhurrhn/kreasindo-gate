@@ -4,8 +4,14 @@ import api from './api'
 export type User = {
   id: number
   email: string
-  username: string
+  full_name: string
   role: 'user' | 'admin'
+  gender: string
+  birth_date: string | null
+  city: string
+  bio: string
+  avatar_url: string
+  created_at: string
 }
 
 type AuthContextType = {

@@ -5,8 +5,9 @@ import { useAuth, type User } from '../AuthContext'
 import { useToast } from '../components/Toast'
 
 export default function Login() {
-  const [identifier, setIdentifier] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const navigate = useNavigate()
@@ -25,7 +26,7 @@ export default function Login() {
     e.preventDefault()
     setError('')
     try {
-      const res = await api.post('/login', { identifier, password })
+      const res = await api.post('/login', { email, password, remember })
       login(res.data.token, res.data.user as User)
       navigate('/dashboard')
     } catch (err: any) {
@@ -34,25 +35,25 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <form onSubmit={submit} className="bg-white p-8 rounded-lg shadow-md w-96">
-        <h1 className="text-2xl font-bold mb-6 text-center">Login</h1>
+    <div className="min-h-screen flex items-center justify-center bg-gray-100 dark:bg-gray-900">
+      <form onSubmit={submit} className="bg-white dark:bg-gray-800 p-8 rounded-lg shadow-md w-96">
+        <h1 className="text-2xl font-bold mb-6 text-center dark:text-gray-100">Login</h1>
         {error && <p className="text-red-500 text-sm mb-4">{error}</p>}
         <input
-          type="text"
-          placeholder="Email atau username"
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          className="w-full border rounded px-3 py-2 mb-3"
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="w-full border rounded px-3 py-2 mb-3 dark:bg-gray-700 dark:border-gray-600"
           required
         />
-        <div className="relative mb-4">
+        <div className="relative mb-3">
           <input
             type={showPassword ? 'text' : 'password'}
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full border rounded px-3 py-2 pr-16"
+            className="w-full border rounded px-3 py-2 pr-16 dark:bg-gray-700 dark:border-gray-600"
             required
           />
           <button
@@ -63,10 +64,18 @@ export default function Login() {
             {showPassword ? 'Hide' : 'Show'}
           </button>
         </div>
+        <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 mb-4">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(e) => setRemember(e.target.checked)}
+          />
+          Ingat saya (sesi 30 hari)
+        </label>
         <button className="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">
           Login
         </button>
-        <p className="text-sm text-center mt-4">
+        <p className="text-sm text-center mt-4 dark:text-gray-300">
           Belum punya akun? <Link to="/register" className="text-blue-600">Register</Link>
         </p>
       </form>

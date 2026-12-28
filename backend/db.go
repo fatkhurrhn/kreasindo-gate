@@ -33,10 +33,10 @@ func initDB() error {
 
 func seedAdmin() error {
 	email := os.Getenv("ADMIN_EMAIL")
-	username := os.Getenv("ADMIN_USERNAME")
+	fullName := os.Getenv("ADMIN_FULLNAME")
 	password := os.Getenv("ADMIN_PASSWORD")
-	if email == "" || username == "" || password == "" {
-		return errors.New("ADMIN_EMAIL, ADMIN_USERNAME, ADMIN_PASSWORD required")
+	if email == "" || fullName == "" || password == "" {
+		return errors.New("ADMIN_EMAIL, ADMIN_FULLNAME, ADMIN_PASSWORD required")
 	}
 	var exists bool
 	if err := db.QueryRow(context.Background(),
@@ -52,10 +52,10 @@ func seedAdmin() error {
 		return err
 	}
 	_, err = db.Exec(context.Background(),
-		`INSERT INTO users (email, username, password_hash, role) VALUES ($1,$2,$3,'admin')`,
-		email, username, string(hash))
+		`INSERT INTO users (email, full_name, password_hash, role) VALUES ($1,$2,$3,'admin')`,
+		email, fullName, string(hash))
 	if err == nil {
-		log.Printf("seeded admin %s (%s)", username, email)
+		log.Printf("seeded admin %s (%s)", fullName, email)
 	}
 	return err
 }

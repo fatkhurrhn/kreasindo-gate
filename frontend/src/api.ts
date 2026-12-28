@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+export const API_BASE = 'http://localhost:8080'
+
 const api = axios.create({
-  baseURL: 'http://localhost:8080/api',
+  baseURL: API_BASE + '/api',
 })
 
 api.interceptors.request.use((config) => {
@@ -26,8 +28,6 @@ api.interceptors.response.use(
     const status = err?.response?.status
     const code = err?.response?.data?.code
 
-    // Hanya redirect ke login jika 401 benar-benar berasal dari sesi tidak valid
-    // (bukan dari validasi password salah di endpoint ubah password).
     const isSessionError =
       status === 401 &&
       (code === 'UNAUTHORIZED' ||

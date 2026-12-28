@@ -5,12 +5,20 @@ type SessionInfo = {
   id: number
   user_id: number
   email: string
-  username: string
+  full_name: string
   role: string
   user_agent: string
   last_activity_at: string
   created_at: string
   expires_at: string
+  is_current: boolean
+}
+
+type SessionsResponse = {
+  items: SessionInfo[]
+  total: number
+  page: number
+  limit: number
 }
 
 function shortId(n: number) {
@@ -25,14 +33,12 @@ function deviceLabel(ua: string) {
   else if (lower.includes('firefox')) browser = 'Firefox'
   else if (lower.includes('safari')) browser = 'Safari'
   else if (lower.includes('edge')) browser = 'Edge'
-
   let os = 'Unknown OS'
   if (lower.includes('mac os')) os = 'macOS'
   else if (lower.includes('windows')) os = 'Windows'
   else if (lower.includes('linux')) os = 'Linux'
   else if (lower.includes('iphone') || lower.includes('ipad')) os = 'iOS'
   else if (lower.includes('android')) os = 'Android'
-
   return `${browser} · ${os}`
 }
 
@@ -48,16 +54,23 @@ function timeAgo(iso: string) {
 
 export default function Sessions() {
   const [sessions, setSessions] = useState<SessionInfo[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [limit] = useState(10)
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [confirmId, setConfirmId] = useState<number | null>(null)
 
-  const load = async () => {
+  const load = async (p = page, s = search) => {
     setLoading(true)
     setError('')
     try {
-      const res = await api.get('/admin/sessions')
-      setSessions(res.data)
+      const res = await api.get<SessionsResponse>('/admin/sessions', {
+        params: { page: p, limit, search: s },
+      })
+      setSessions(res.data.items)
+      setTotal(res.data.total)
     } catch (err: any) {
       setError(err?.response?.data?.error || 'Gagal memuat sesi')
     } finally {
@@ -66,10 +79,16 @@ export default function Sessions() {
   }
 
   useEffect(() => {
-    load()
-    const t = setInterval(load, 30000)
+    load(page, search)
+    const t = setInterval(() => load(page, search), 30000)
     return () => clearInterval(t)
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page])
+
+  const applySearch = () => {
+    setPage(1)
+    load(1, search)
+  }
 
   const revoke = async (id: number) => {
     setConfirmId(null)
@@ -87,20 +106,39 @@ export default function Sessions() {
     return acc
   }, {})
 
+  const totalPages = Math.max(1, Math.ceil(total / limit))
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-4">
         <div>
           <h1 className="text-2xl font-bold">Sessions</h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-gray-500 dark:text-gray-400">
             Pusat pemantauan perangkat yang sedang login
           </p>
         </div>
         <button
-          onClick={load}
-          className="px-4 py-2 bg-white border rounded text-sm hover:bg-gray-50"
+          onClick={() => load()}
+          className="px-4 py-2 bg-white dark:bg-gray-700 border rounded text-sm hover:bg-gray-50 dark:border-gray-600"
         >
           Refresh
+        </button>
+      </div>
+
+      <div className="flex gap-2 mb-4">
+        <input
+          type="text"
+          placeholder="Cari nama atau email..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && applySearch()}
+          className="border rounded px-3 py-2 text-sm w-64 dark:bg-gray-700 dark:border-gray-600"
+        />
+        <button
+          onClick={applySearch}
+          className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700"
+        >
+          Cari
         </button>
       </div>
 
@@ -109,7 +147,7 @@ export default function Sessions() {
       {loading ? (
         <p>Loading...</p>
       ) : sessions.length === 0 ? (
-        <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-8 text-center text-gray-500">
           Tidak ada sesi aktif
         </div>
       ) : (
@@ -117,10 +155,10 @@ export default function Sessions() {
           {Object.entries(grouped).map(([uid, list]) => {
             const first = list[0]
             return (
-              <div key={uid} className="bg-white rounded-lg shadow overflow-hidden">
-                <div className="px-4 py-3 bg-gray-50 border-b flex justify-between items-center">
+              <div key={uid} className="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border-b flex justify-between items-center">
                   <div>
-                    <span className="font-medium">{first.username}</span>
+                    <span className="font-medium">{first.full_name}</span>
                     <span className="text-sm text-gray-500 ml-2">{first.email}</span>
                     <span
                       className={`ml-2 text-xs px-2 py-0.5 rounded ${
@@ -138,7 +176,7 @@ export default function Sessions() {
                 </div>
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b text-gray-500">
+                    <tr className="border-b text-gray-500 dark:border-gray-700">
                       <th className="py-2 px-4">Kode Sesi</th>
                       <th className="py-2 px-4">Perangkat</th>
                       <th className="py-2 px-4">Login</th>
@@ -148,9 +186,12 @@ export default function Sessions() {
                   </thead>
                   <tbody>
                     {list.map((s) => (
-                      <tr key={s.id} className="border-b last:border-0">
+                      <tr key={s.id} className="border-b last:border-0 dark:border-gray-700">
                         <td className="py-2 px-4 font-mono text-xs">
                           {shortId(s.id)}
+                          {s.is_current && (
+                            <span className="ml-1 text-green-600 text-xs">(Anda)</span>
+                          )}
                         </td>
                         <td className="py-2 px-4" title={s.user_agent}>
                           {deviceLabel(s.user_agent)}
@@ -158,12 +199,14 @@ export default function Sessions() {
                         <td className="py-2 px-4">{timeAgo(s.created_at)}</td>
                         <td className="py-2 px-4">{timeAgo(s.last_activity_at)}</td>
                         <td className="py-2 px-4">
-                          <button
-                            onClick={() => setConfirmId(s.id)}
-                            className="text-red-600 hover:underline"
-                          >
-                            Force Logout
-                          </button>
+                          {!s.is_current && (
+                            <button
+                              onClick={() => setConfirmId(s.id)}
+                              className="text-red-600 hover:underline"
+                            >
+                              Force Logout
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -175,17 +218,39 @@ export default function Sessions() {
         </div>
       )}
 
+      <div className="flex items-center justify-between mt-4 text-sm">
+        <span className="text-gray-500">
+          Total {total} sesi · Halaman {page} dari {totalPages}
+        </span>
+        <div className="flex gap-2">
+          <button
+            disabled={page <= 1}
+            onClick={() => setPage((p) => p - 1)}
+            className="px-3 py-1 border rounded disabled:opacity-40"
+          >
+            Prev
+          </button>
+          <button
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1 border rounded disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
       {confirmId !== null && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg p-6 w-80">
-            <h2 className="text-lg font-semibold mb-2">Force Logout Perangkat</h2>
-            <p className="text-sm text-gray-600 mb-5">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 w-80">
+            <h2 className="text-lg font-semibold mb-2 dark:text-gray-100">Force Logout Perangkat</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-300 mb-5">
               Yakin ingin mengakhiri sesi {shortId(confirmId)}? Perangkat tersebut akan langsung ter-logout.
             </p>
             <div className="flex gap-2 justify-end">
               <button
                 onClick={() => setConfirmId(null)}
-                className="px-4 py-2 rounded border text-sm hover:bg-gray-50"
+                className="px-4 py-2 rounded border text-sm hover:bg-gray-50 dark:text-gray-200 dark:border-gray-600"
               >
                 Batal
               </button>

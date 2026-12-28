@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
-// GET /api/users
+// GET /api/users?search=&role=&page=&limit=
 func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -25,8 +26,48 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "admin only")
 		return
 	}
-	rows, err := db.Query(context.Background(),
-		`SELECT id, email, username, role FROM users ORDER BY id ASC`)
+
+	q := r.URL.Query()
+	search := q.Get("search")
+	role := q.Get("role")
+	page, _ := strconv.Atoi(q.Get("page"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+	offset := (page - 1) * limit
+
+	where := "WHERE 1=1"
+	args := []any{}
+	argIdx := 1
+	if search != "" {
+		where += fmt.Sprintf(" AND (full_name ILIKE $%d OR email ILIKE $%d)", argIdx, argIdx)
+		args = append(args, "%"+search+"%")
+		argIdx++
+	}
+	if role != "" {
+		where += fmt.Sprintf(" AND role = $%d", argIdx)
+		args = append(args, role)
+		argIdx++
+	}
+
+	var total int
+	_ = db.QueryRow(context.Background(),
+		fmt.Sprintf("SELECT COUNT(*) FROM users %s", where), args...).Scan(&total)
+
+		query := fmt.Sprintf(`
+		SELECT id, email, full_name, role, gender,
+		       COALESCE(to_char(birth_date, 'YYYY-MM-DD'), ''),
+		       city, bio, avatar_url,
+		       to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ')
+		FROM users %s ORDER BY id ASC LIMIT $%d OFFSET $%d
+	`, where, argIdx, argIdx+1)
+	args = append(args, limit, offset)
+
+	rows, err := db.Query(context.Background(), query, args...)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
@@ -35,17 +76,23 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	users := []User{}
 	for rows.Next() {
 		var x User
-		if err := rows.Scan(&x.ID, &x.Email, &x.Username, &x.Role); err != nil {
+		var bd string
+		if err := rows.Scan(&x.ID, &x.Email, &x.FullName, &x.Role, &x.Gender, &bd, &x.City, &x.Bio, &x.AvatarURL, &x.CreatedAt); err != nil {
 			continue
+		}
+		if bd != "" {
+			x.BirthDate = &bd
 		}
 		users = append(users, x)
 	}
-	writeJSON(w, http.StatusOK, users)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": users,
+		"total": total,
+		"page":  page,
+		"limit": limit,
+	})
 }
 
-// /api/users/{id}                 DELETE -> hapus user
-// /api/users/{id}/sessions        DELETE -> force logout semua sesi user
-// /api/users/{id}/reset-password  POST   -> reset password ke "password"
 func handleUserAction(w http.ResponseWriter, r *http.Request) {
 	admin, _, code := authUser(r)
 	if admin == nil {
@@ -68,8 +115,10 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid id")
 		return
 	}
+	var targetName string
+	_ = db.QueryRow(context.Background(),
+		`SELECT full_name FROM users WHERE id=$1`, targetID).Scan(&targetName)
 
-	// /api/users/{id}
 	if len(parts) == 1 {
 		if r.Method != http.MethodDelete {
 			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -87,11 +136,11 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "db error")
 			return
 		}
+		logAuditFromUser(admin, "DELETE_USER", targetName, "user deleted")
 		writeJSON(w, http.StatusOK, map[string]string{"status": "user deleted"})
 		return
 	}
 
-	// /api/users/{id}/sessions
 	if len(parts) == 2 && parts[1] == "sessions" {
 		if r.Method != http.MethodDelete {
 			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -101,11 +150,11 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "db error")
 			return
 		}
+		logAuditFromUser(admin, "FORCE_LOGOUT_ALL", targetName, "all sessions revoked")
 		writeJSON(w, http.StatusOK, map[string]string{"status": "sessions revoked"})
 		return
 	}
 
-	// /api/users/{id}/reset-password
 	if len(parts) == 2 && parts[1] == "reset-password" {
 		if r.Method != http.MethodPost {
 			writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -127,6 +176,7 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = revokeAllUserSessions(targetID, ReasonAdminReset)
+		logAuditFromUser(admin, "RESET_PASSWORD", targetName, "password reset to 'password'")
 		writeJSON(w, http.StatusOK, map[string]string{"status": "password reset to 'password'"})
 		return
 	}
@@ -134,8 +184,8 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusNotFound, "not found")
 }
 
-// PATCH /api/me/username
-func handleChangeUsername(w http.ResponseWriter, r *http.Request) {
+// PATCH /api/me/profile  — update full_name, gender, birth_date, city, bio
+func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -146,29 +196,38 @@ func handleChangeUsername(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Username string `json:"username"`
+		FullName  string  `json:"full_name"`
+		Gender    string  `json:"gender"`
+		BirthDate *string `json:"birth_date"`
+		City      string  `json:"city"`
+		Bio       string  `json:"bio"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	req.Username = strings.TrimSpace(req.Username)
-	if req.Username == "" {
-		writeErr(w, http.StatusBadRequest, "username required")
+	req.FullName = strings.TrimSpace(req.FullName)
+	if req.FullName == "" {
+		writeErr(w, http.StatusBadRequest, "full_name required")
 		return
 	}
-	_, err := db.Exec(context.Background(),
-		`UPDATE users SET username=$1 WHERE id=$2`, req.Username, u.ID)
+	var bd any
+	if req.BirthDate != nil && *req.BirthDate != "" {
+		bd = *req.BirthDate
+	} else {
+		bd = nil
+	}
+	_, err := db.Exec(context.Background(), `
+	UPDATE users SET full_name=$1, gender=$2, birth_date=$3, city=$4, bio=$5 WHERE id=$6
+`, req.FullName, req.Gender, bd, req.City, req.Bio, u.ID)
 	if err != nil {
-		writeErr(w, http.StatusConflict, "username already exists")
+		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "username updated"})
+	logAudit(u.ID, req.FullName, "UPDATE_PROFILE", req.FullName, "profile updated")
+	writeJSON(w, http.StatusOK, map[string]string{"status": "profile updated"})
 }
 
-// PATCH /api/me/password
-// Setelah sukses: semua sesi lain milik user dicabut (PASSWORD_CHANGED),
-// sesi saat ini tetap aktif.
 func handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -211,7 +270,6 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	// cabut semua sesi lain, kecuali sesi saat ini
 	ctx := context.Background()
 	currentHashTok := hashToken(tok)
 	rows, err := db.Query(ctx,
@@ -231,5 +289,6 @@ func handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		_, _ = db.Exec(ctx,
 			`DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, u.ID, currentHashTok)
 	}
+	logAudit(u.ID, u.FullName, "CHANGE_PASSWORD", u.FullName, "password changed, other sessions revoked")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
 }

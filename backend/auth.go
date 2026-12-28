@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -20,12 +21,18 @@ func authUser(r *http.Request) (*User, string, string) {
 	th := hashToken(tok)
 
 	var u User
-	var lastActivityAt, expiresAt interface{}
+	var birthDateStr string
+	var createdAt string
+	var lastActivityAt, expiresAt time.Time
 	err := db.QueryRow(context.Background(), `
-		SELECT u.id, u.email, u.username, u.role, s.last_activity_at, s.expires_at
+		SELECT u.id, u.email, u.full_name, u.role, u.gender,
+		       COALESCE(to_char(u.birth_date, 'YYYY-MM-DD'), ''),
+		       u.city, u.bio, u.avatar_url,
+		       to_char(u.created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ'),
+		       s.last_activity_at, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash=$1
-	`, th).Scan(&u.ID, &u.Email, &u.Username, &u.Role, &lastActivityAt, &expiresAt)
+	`, th).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &createdAt, &lastActivityAt, &expiresAt)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -39,6 +46,10 @@ func authUser(r *http.Request) (*User, string, string) {
 		}
 		return nil, "", "UNAUTHORIZED"
 	}
+	if birthDateStr != "" {
+		u.BirthDate = &birthDateStr
+	}
+	u.CreatedAt = createdAt
 
 	idleInterval := fmt.Sprintf("%d minutes", int(idleTimeout.Minutes()))
 	var idle bool
@@ -48,6 +59,7 @@ func authUser(r *http.Request) (*User, string, string) {
 	if idle {
 		_, _ = db.Exec(context.Background(), `DELETE FROM sessions WHERE token_hash=$1`, th)
 		recordRevocation(th, ReasonIdleTimeout)
+		logAudit(u.ID, u.FullName, "IDLE_LOGOUT", u.FullName, "session expired due to inactivity")
 		return nil, "", ReasonIdleTimeout
 	}
 
@@ -72,7 +84,7 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Email    string `json:"email"`
-		Username string `json:"username"`
+		FullName string `json:"full_name"`
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -80,9 +92,9 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
-	req.Username = strings.TrimSpace(req.Username)
-	if req.Email == "" || req.Username == "" || len(req.Password) < 6 {
-		writeErr(w, http.StatusBadRequest, "email, username, password (min 6) required")
+	req.FullName = strings.TrimSpace(req.FullName)
+	if req.Email == "" || req.FullName == "" || len(req.Password) < 6 {
+		writeErr(w, http.StatusBadRequest, "email, full_name, password (min 6) required")
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -92,13 +104,14 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	err = db.QueryRow(context.Background(), `
-		INSERT INTO users (email, username, password_hash, role)
+		INSERT INTO users (email, full_name, password_hash, role)
 		VALUES ($1,$2,$3,'user') RETURNING id
-	`, req.Email, req.Username, string(hash)).Scan(&id)
+	`, req.Email, req.FullName, string(hash)).Scan(&id)
 	if err != nil {
-		writeErr(w, http.StatusConflict, "email or username already exists")
+		writeErr(w, http.StatusConflict, "email already exists")
 		return
 	}
+	logAudit(id, req.FullName, "REGISTER", req.FullName, "new user registered")
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
@@ -108,20 +121,27 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Identifier string `json:"identifier"`
-		Password   string `json:"password"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	req.Identifier = strings.TrimSpace(strings.ToLower(req.Identifier))
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+
 	var u User
 	var hash string
+	var birthDateStr string
+	var createdAt string
 	err := db.QueryRow(context.Background(), `
-		SELECT id, email, username, role, password_hash FROM users
-		WHERE email=$1 OR username=$1
-	`, req.Identifier).Scan(&u.ID, &u.Email, &u.Username, &u.Role, &hash)
+		SELECT id, email, full_name, role, password_hash, gender,
+		       COALESCE(to_char(birth_date, 'YYYY-MM-DD'), ''),
+		       city, bio, avatar_url,
+		       to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ')
+		FROM users WHERE email=$1
+	`, req.Email).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &hash, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &createdAt)
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -130,15 +150,25 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
+	if birthDateStr != "" {
+		u.BirthDate = &birthDateStr
+	}
+	u.CreatedAt = createdAt
+
 	ua := r.UserAgent()
 	if ua == "" {
 		ua = "unknown"
 	}
-	tok, err := loginCreateSession(u.ID, ua)
+	ttl := sessionTTL
+	if req.Remember {
+		ttl = rememberSessionTTL
+	}
+	tok, err := loginCreateSession(u.ID, ua, ttl)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "session error")
 		return
 	}
+	logAudit(u.ID, u.FullName, "LOGIN", u.FullName, ua)
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "user": u})
 }
 
@@ -147,7 +177,7 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	_, tok, _ := authUser(r)
+	u, tok, _ := authUser(r)
 	if tok == "" {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return
@@ -155,6 +185,9 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 	th := hashToken(tok)
 	_, _ = db.Exec(context.Background(), `DELETE FROM sessions WHERE token_hash=$1`, th)
 	recordRevocation(th, "LOGOUT")
+	if u != nil {
+		logAudit(u.ID, u.FullName, "LOGOUT", u.FullName, "manual logout")
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged out"})
 }
 

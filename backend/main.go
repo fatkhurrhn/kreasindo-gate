@@ -18,6 +18,7 @@ func main() {
 	defer db.Close()
 
 	cleanupRevocations()
+	ensureUploadDir()
 
 	if err := seedAdmin(); err != nil {
 		log.Fatalf("seed admin: %v", err)
@@ -29,12 +30,19 @@ func main() {
 	mux.HandleFunc("/api/login", handleLogin)
 	mux.HandleFunc("/api/logout", handleLogout)
 	mux.HandleFunc("/api/me", handleMe)
-	mux.HandleFunc("/api/me/username", handleChangeUsername)
+	mux.HandleFunc("/api/me/profile", handleUpdateProfile)
 	mux.HandleFunc("/api/me/password", handleChangePassword)
+	mux.HandleFunc("/api/me/avatar", handleUploadAvatar)
+	mux.HandleFunc("/api/me/activity", handleMyActivity)
+	mux.HandleFunc("/api/me/sessions", handleMySessions)
+	mux.HandleFunc("/api/me/sessions/logout-others", handleMyLogoutOthers)
+	mux.HandleFunc("/api/me/sessions/", handleMySessionAction)
 	mux.HandleFunc("/api/users", handleListUsers)
 	mux.HandleFunc("/api/users/", handleUserAction)
 	mux.HandleFunc("/api/admin/sessions", handleAdminSessions)
 	mux.HandleFunc("/api/admin/sessions/", handleAdminSessionAction)
+	mux.HandleFunc("/api/admin/audit-logs", handleAuditLogs)
+	mux.HandleFunc("/uploads/", handleStaticUploads)
 
 	handler := withCORS(mux)
 	log.Println("backend listening on :8080")
