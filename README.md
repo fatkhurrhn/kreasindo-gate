@@ -1,8 +1,39 @@
-# Kreasindo Gate — Sistem Authentication & Absensi Internal
+<div align="center">
+
+# Kreasindo Gate
+
+**Sistem Authentication & Absensi Internal**
 
 Aplikasi internal untuk tim kecil: autentikasi (register, login, session management), manajemen pengguna oleh admin, pemantauan sesi aktif, audit log, serta modul absensi dengan verifikasi foto live + lokasi, aturan jam kerja, potongan saldo, dan kontrol waktu sistem oleh admin.
 
-Dibangun dengan **Go** (backend, tanpa framework), **PostgreSQL**, **React + Vite + TypeScript + Tailwind CSS** (frontend), dan **Docker Compose**.
+<br />
+
+![Go](https://img.shields.io/badge/Go-1.22+-00ADD8?style=for-the-badge&logo=go&logoColor=white) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white) ![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white) ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
+<br />
+
+
+[Tangkapan Layar](#-tangkapan-layar) • [Fitur](#-fitur) • [Cara Menjalankan](#-cara-menjalankan) • [Daftar Endpoint](#-daftar-endpoint) • [Keputusan Teknis](#-keputusan-teknis) • [Catatan Implementasi](#-catatan-implementasi)
+
+</div>
+
+---
+
+## Tangkapan Layar
+
+<!-- > Ganti file di `docs/screenshots/` dengan hasil tangkapan layar Anda. -->
+
+| Login | Dashboard Admin |
+| :---: | :---: |
+| ![Login](docs/screenshots/login.png) | ![Dashboard Admin](docs/screenshots/dashboard-admin.png) |
+
+| Absensi (Kamera Live) | Pantau Absensi |
+| :---: | :---: |
+| ![Absensi](docs/screenshots/absensi.png) | ![Pantau Absensi](docs/screenshots/pantau-absensi.png) |
+
+| Sesi Aktif | Audit Log |
+| :---: | :---: |
+| ![Sesi](docs/screenshots/sessions.png) | ![Audit Log](docs/screenshots/audit-log.png) |
 
 ---
 
@@ -14,38 +45,44 @@ Dibangun dengan **Go** (backend, tanpa framework), **PostgreSQL**, **React + Vit
 * Login menggunakan email + password, logout dengan konfirmasi.
 * Maksimal **2 sesi aktif** per akun. Login ketiga mengakhiri sesi paling lama dan memberi tahu pengguna yang terpengaruh melalui toast.
 * **Idle timeout 30 menit** — sesi otomatis berakhir jika tidak ada aktivitas.
-* "Ingat saya" memperpanjang TTL sesi menjadi 30 hari (default 7 hari).
+* "Ingat saya" memperpanjang TTL sesi menjadi **30 hari** (default **7 hari**).
 * Ganti nama lengkap, biodata, foto profil, dan password sendiri. Setelah ganti password, semua sesi di perangkat lain dicabut; sesi saat ini tetap aktif.
 * Alasan pencabutan sesi disimpan dan ditampilkan sebagai toast di halaman login (`SESSION_LIMIT`, `FORCE_LOGOUT`, `IDLE_TIMEOUT`, `PASSWORD_CHANGED`, `ADMIN_RESET`).
 
 ### Admin
 
-* Melihat daftar pengguna (search, filter role, pagination).
+* Melihat daftar pengguna (search, filter role, pagination) lengkap dengan avatar.
 * Reset password pengguna ke `password`, hapus akun (tidak bisa menghapus diri sendiri).
-* Memantau seluruh sesi aktif: kode sesi, perangkat (user agent), waktu login, aktivitas terakhir. Bisa force logout per perangkat.
-* Audit log 100 entri terbaru (search, filter aksi, pagination, export CSV).
-* Kelola saldo pengguna (tidak bisa mengubah saldo sendiri).
-* Pantau absensi seluruh pengguna (filter tanggal opsional, default semua tanggal; search; pagination).
-* Kontrol penuh **waktu sistem** (override tanggal+jam, berlaku global) dan **jam/hari absensi**.
+* Memantau seluruh sesi aktif: kode sesi, perangkat (*user agent*), waktu login, aktivitas terakhir. Bisa *force logout* per perangkat.
+* Audit log (search, filter aksi, pagination, export CSV).
+* Pantau absensi seluruh pengguna (filter tanggal opsional, default semua tanggal; search; pagination), lengkap dengan foto masuk/pulang, lokasi, dan catatan.
+* Kontrol penuh **waktu sistem** (override tanggal + jam, berlaku global) dan **jam/hari absensi** melalui popup pengaturan.
 * Overview: total pengguna, sesi aktif, login hari ini.
 
-### Absensi
+### Absensi (user)
 
 * Status: **Hadir**, **Izin**, **Sakit**. Semua wajib foto live dari kamera (`getUserMedia`, tidak ada upload galeri) dan lokasi (geolocation).
-* Izin & Sakit wajib catatan alasan; tidak ada absen pulang untuk status ini.
-* Hadir:
-  * Absen masuk 07:30–08:30 → `hadir`. Lewat 08:30 sampai batas `late_end` → `telat`, dengan potongan **Rp100.000 per jam** keterlambatan (dibulatkan ke atas, dihitung dari batas hadir).
-  * Absen pulang 17:00–23:59 → wajib catatan rekap kegiatan harian. Tidak ada denda untuk absen pulang.
+* **Izin** & **Sakit** wajib catatan alasan; tidak ada absen pulang untuk status ini.
+* **Hadir**:
+  * Absen masuk `07:30–08:30` → `hadir`. Lewat `08:30` sampai batas `late_end` → `telat`, dengan potongan **Rp100.000 per jam** keterlambatan (dibulatkan ke atas, dihitung dari batas hadir).
+  * Absen pulang `17:00–23:59` → wajib catatan rekap kegiatan harian. Tidak ada denda untuk absen pulang.
 * Absensi tutup di hari yang tidak termasuk hari kerja (default Senin–Jumat).
 * User bisa melihat rekap absensi (foto masuk/pulang, status, lokasi) dan riwayat saldo/potongan.
 * Admin bisa mengatur jam masuk, batas hadir, batas absen masuk, jam pulang, batas absen pulang, dan hari kerja.
+
+### Saldo & Potongan
+
+* Setiap pengguna memiliki saldo (default `0`) yang dapat diatur admin lewat halaman **Kelola Saldo** (input dengan format ribuan `id-ID`). Admin tidak dapat mengubah saldonya sendiri.
+* Potongan otomatis diterapkan saat absen masuk tercatat `telat`: **Rp100.000 per jam** keterlambatan, dibulatkan ke atas dari batas hadir (`checkin_end`).
+* Setiap perubahan saldo tercatat di tabel `balance_transactions` dengan nominal bertanda (negatif untuk potongan, positif untuk top up/penyesuaian admin), alasan, dan detail.
+* Pengguna dapat melihat saldo terkini dan riwayat transaksi di halaman **Saldo**, termasuk alasan potongan.
 
 ### Umum
 
 * Sidebar + header layout, menu berbeda per role.
 * Dark mode toggle (tersimpan di `localStorage`).
 * Jam sistem realtime di header (sinkron dengan halaman Pengaturan Sistem), update tiap detik.
-* Toast global (info, success, error, warning).
+* Toast global (`info`, `success`, `error`, `warning`).
 * Halaman 404 custom.
 * Semua tabel admin mendukung search, filter, dan pagination.
 
@@ -62,16 +99,18 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Setelah selesai:
+Setelah selesai, layanan dapat diakses di:
 
 * **Frontend:** `http://localhost:3000`
 * **Backend:** `http://localhost:8080`
 
-Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db/migrations/001_init.sql`). Akun admin pertama otomatis dibuat dari environment variable:
+Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db/migrations/001_init.sql`). Akun admin pertama otomatis dibuat dari *environment variable*:
 
-* **Email:** `admin@example.com`
-* **Password:** `admin123`
-* **Nama:** `Administrator`
+| Kredensial | Nilai Default |
+| :--- | :--- |
+| **Email** | `admin@example.com` |
+| **Password** | `admin123` |
+| **Nama** | `Administrator` |
 
 > Nilai di atas berasal dari `.env.example`. Untuk mengubah, edit `.env` sebelum menjalankan `docker compose up`.
 
@@ -82,7 +121,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 ### Publik / Auth
 
 | Method | Path | Deskripsi |
-| :--- | :--- | :--- |
+| :---: | :--- | :--- |
 | `GET` | `/api/health` | Health check |
 | `POST` | `/api/register` | Register (`email`, `full_name`, `password`) |
 | `POST` | `/api/login` | Login (`email`, `password`, `remember`) |
@@ -101,7 +140,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 ### Absensi (User)
 
 | Method | Path | Deskripsi |
-| :--- | :--- | :--- |
+| :---: | :--- | :--- |
 | `GET` | `/api/system/time` | Waktu sistem efektif + status hari kerja |
 | `GET` | `/api/attendance/settings` | Jam & hari absensi (untuk ditampilkan) |
 | `POST` | `/api/attendance/check-in` | Absen masuk (multipart: `status`, `note`, `photo`, `lat`, `lng`) |
@@ -112,7 +151,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 ### Admin
 
 | Method | Path | Deskripsi |
-| :--- | :--- | :--- |
+| :---: | :--- | :--- |
 | `GET` | `/api/users` | Daftar pengguna (search, role, pagination) |
 | `DELETE` | `/api/users/{id}` | Hapus pengguna |
 | `DELETE` | `/api/users/{id}/sessions` | Force logout semua sesi pengguna |
@@ -130,7 +169,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 ### Static
 
 | Method | Path | Deskripsi |
-| :--- | :--- | :--- |
+| :---: | :--- | :--- |
 | `GET` | `/uploads/{file}` | File avatar & foto absensi |
 
 ---
@@ -148,6 +187,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 * **Frontend sinkron waktu:** Hook `useSystemTime` menyimpan `baseMs` (waktu sistem saat fetch) dan `fetchedAt` (jam browser saat fetch), lalu menghitung `baseMs + (now - fetchedAt)` setiap detik. Polling tiap 5 detik memperbarui `baseMs` tanpa membuat detik melompat.
 * **Foto absensi live:** Kamera dibuka lewat `getUserMedia`, hasil jepret diubah ke `Blob` lewat `<canvas>` dan dikirim sebagai multipart. Tidak ada jalur upload dari galeri di UI.
 * **File upload:** Disimpan di volume Docker `uploads` (mount ke `/app/uploads`), disajikan lewat `handleStaticUploads`. Avatar memakai nama tetap `avatar-<user_id>.<ext>`; foto absensi memakai `attendance-<attendance_id>-in/out.jpg`.
+* **Saldo:** Kolom `users.balance` (`BIGINT`) + tabel `balance_transactions`. Potongan dihitung di backend saat check-in telat dan dicatat sebagai transaksi; perubahan saldo oleh admin juga dicatat, termasuk penyesuaian.
 * **Format ribuan input saldo:** Input teks dengan pemisah ribuan `id-ID` saat mengetik, di-parse ke angka saat submit.
 * **Search/pagination:** Dilakukan di SQL (`ILIKE`, `LIMIT`/`OFFSET`) dengan parameter terikat, bukan filter di memori.
 * **Docker:** Multi-stage build untuk backend (Go → alpine) dan frontend (node build → serve). Volume `pgdata` dan `uploads` dipisahkan.
@@ -156,15 +196,15 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 
 ## Penggunaan AI
 
-Selama pengerjaan, AI DeepSeek digunakan untuk:
+Selama pengerjaan, asisten AI (DeepSeek) digunakan untuk:
 
 * Menyusun kerangka kode awal backend (handler HTTP, skema SQL) dan frontend (komponen React, konfigurasi Tailwind).
 * Membantu menelusuri bug (misalnya scan `DATE` Postgres ke tipe Go, bentrok keyword `current_time`, sinkronisasi detik jam sistem).
 * Menyusun draf `README.md`.
 
-Semua kode ditinjau, dijalankan, dan diuji langsung di lingkungan lokal sebelum dikumpulkan.
+Semua kode ditinjau, dijalankan, dan diuji langsung di lingkungan lokal sebelum dikumpulkan (push-github).
 
-----
+---
 
 ## Catatan Implementasi
 
@@ -193,3 +233,16 @@ Backend sudah memiliki fondasi `revokeAllUserSessions(userID, reason)` di `backe
 
 * **Backend:** Endpoint baru (misalnya `POST /api/me/sessions/logout-all`) yang memanggil `authUser` untuk memastikan identitas, lalu memanggil `revokeAllUserSessions(u.ID, ReasonForceLogout)` — dengan catatan bila ingin sesi saat ini juga ikut berakhir; bila tidak, pakai pola yang sama seperti `handleMyLogoutOthers` yang mengecualikan `token_hash` sesi saat ini.
 * **Frontend:** Tambahkan tombol di `frontend/src/pages/MySessions.tsx` yang memanggil endpoint tersebut lalu memanggil `logout()` lokal dan redirect ke `/login`. Audit log otomatis tercatat lewat `logAudit`.
+
+
+---
+
+<div align="center">
+
+### Alhamdulillah 
+
+Terima kasih telah membaca dan melihat dokumentasi **Kreasindo Gate**.  
+Salam hangat,  
+[fatkhurrhn.dev](https://www.fatkhurrhn.dev/)
+
+</div>
