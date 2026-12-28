@@ -13,7 +13,7 @@ Aplikasi internal untuk tim kecil: autentikasi (register, login, session managem
 <br />
 
 
-[Tangkapan Layar](#-tangkapan-layar) • [Fitur](#-fitur) • [Cara Menjalankan](#-cara-menjalankan) • [Daftar Endpoint](#-daftar-endpoint) • [Keputusan Teknis](#-keputusan-teknis) • [Catatan Implementasi](#-catatan-implementasi)
+[Tangkapan Layar](#tangkapan-layar) • [Fitur](#fitur) • [Cara Menjalankan](#cara-menjalankan) • [Daftar Endpoint](#daftar-endpoint) • [Keputusan Teknis](#keputusan-teknis) • [Catatan Implementasi](#catatan-implementasi)
 
 </div>
 
