@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import api from '../api'
-import { useToast } from '../components/Toast'
+import {
+  Camera,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  RefreshCw,
+  RotateCcw,
+  Send,
+} from 'lucide-react'
+import api from '../../api'
+import { useToast } from '../../components/Toast'
 
 type Attendance = {
   id: number
@@ -238,54 +247,86 @@ export default function Attendance() {
       second: '2-digit',
     })
 
-  return (
-    <div>
-      <h1 className="text-2xl font-bold mb-2">Absensi</h1>
+  const inputClass =
+    'w-full border border-black/15 dark:border-[#3A3A3A] rounded-lg px-3 py-2 text-sm text-[#030303] dark:text-[#FAFAFA] bg-white dark:bg-[#252525] placeholder:text-[#898989] focus:outline-none focus:ring-2 focus:ring-[#3ECF8E] focus:border-transparent'
 
+  const labelClass = 'text-xs font-medium text-[#696969] dark:text-[#898989]'
+
+  return (
+    <div className="w-full min-w-0">
+      {/* Header */}
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-[#030303] dark:text-[#FAFAFA] flex items-center gap-2">
+          <Camera size={22} className="text-[#3ECF8E] shrink-0" /> Absensi
+        </h1>
+        <p className="text-sm text-[#696969] dark:text-[#898989] mt-1">
+          Lakukan absen masuk &amp; pulang dengan foto dan lokasi
+        </p>
+      </div>
+
+      {/* Info waktu & pengaturan */}
       {sysTime && settings && (
-        <div className="bg-white dark:bg-gray-800 p-4 rounded-lg shadow mb-4 text-sm">
-          <div className="flex flex-wrap gap-x-6 gap-y-1">
-            <span>
-              Sekarang:{' '}
-              <b>
-                {sysTime.day_name}, {formatTime(offset + now)}
-              </b>
+        <div className="bg-white dark:bg-[#1F1F1F] rounded-xl border border-black/10 dark:border-[#2E2E2E] p-4 mb-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="inline-flex items-center gap-1.5 text-sm text-[#030303] dark:text-[#FAFAFA] tabular-nums">
+              <Clock size={15} className="text-[#3ECF8E]" />
+              {sysTime.day_name}, {formatTime(offset + now)}
             </span>
-            <span>
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                sysTime.is_override
+                  ? 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300'
+                  : 'bg-[#3ECF8E]/15 text-[#24B47E] dark:text-[#3ECF8E]'
+              }`}
+            >
               {sysTime.is_override ? 'Mode: override admin' : 'Mode: realtime'}
             </span>
-            <span className={sysTime.is_work_day ? 'text-green-600' : 'text-red-600'}>
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
+                sysTime.is_work_day
+                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
+                  : 'bg-black/10 text-[#696969] dark:bg-white/10 dark:text-[#B4B4B4]'
+              }`}
+            >
               {sysTime.is_work_day ? 'Hari kerja' : 'Hari libur'}
             </span>
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-gray-600 dark:text-gray-400 mt-2">
-            <span>Masuk dibuka: {settings.checkin_start}</span>
-            <span>Batas hadir: {settings.checkin_end}</span>
-            <span>Batas absen masuk: {settings.late_end}</span>
-            <span>Pulang dibuka: {settings.checkout_start}</span>
-            <span>Batas absen pulang: {settings.checkout_end}</span>
-            <span>Telat masuk: Rp100.000/jam</span>
-            <span>Hari kerja: {workDaysLabel}</span>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-1.5 text-xs text-[#696969] dark:text-[#898989] mt-3 pt-3 border-t border-black/10 dark:border-[#2E2E2E]">
+            <span>Masuk dibuka: <b className="text-[#030303] dark:text-[#FAFAFA]">{settings.checkin_start}</b></span>
+            <span>Batas hadir: <b className="text-[#030303] dark:text-[#FAFAFA]">{settings.checkin_end}</b></span>
+            <span>Batas absen masuk: <b className="text-[#030303] dark:text-[#FAFAFA]">{settings.late_end}</b></span>
+            <span>Pulang dibuka: <b className="text-[#030303] dark:text-[#FAFAFA]">{settings.checkout_start}</b></span>
+            <span>Batas absen pulang: <b className="text-[#030303] dark:text-[#FAFAFA]">{settings.checkout_end}</b></span>
+            <span>Telat masuk: <b className="text-[#030303] dark:text-[#FAFAFA]">Rp100.000/jam</b></span>
+            <span className="col-span-2">Hari kerja: <b className="text-[#030303] dark:text-[#FAFAFA]">{workDaysLabel}</b></span>
           </div>
         </div>
       )}
 
+      {/* Banner peringatan */}
       {!sysTime?.is_work_day ? (
-        <div className="bg-yellow-50 border border-yellow-300 text-yellow-800 p-4 rounded mb-4">
+        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-800 text-yellow-800 dark:text-yellow-300 p-3 rounded-lg mb-4 text-sm">
           Hari ini bukan hari kerja. Absensi ditutup.
         </div>
       ) : null}
 
       {isIzinOrSakit && !hasCheckout && (
-        <div className="bg-blue-50 border border-blue-300 text-blue-800 p-4 rounded mb-4">
-          Anda tercatat {checkInStatus}. Tidak ada absen pulang untuk status ini.
+        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300 p-3 rounded-lg mb-4 text-sm">
+          Anda tercatat <b>{checkInStatus}</b>. Tidak ada absen pulang untuk status ini.
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-4xl">
-        <div className="bg-white dark:bg-gray-800 p-5 rounded-lg shadow">
-          <h2 className="font-semibold mb-3">Kamera Live</h2>
-          <div className="relative bg-black rounded overflow-hidden aspect-video">
+      {/* Grid kamera + form */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
+        {/* Kamera */}
+        <div className="bg-white dark:bg-[#1F1F1F] rounded-xl border border-black/10 dark:border-[#2E2E2E] p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Camera size={18} className="text-[#3ECF8E]" />
+            <h2 className="font-semibold text-[#030303] dark:text-[#FAFAFA]">Kamera Live</h2>
+          </div>
+
+          <div className="relative bg-black rounded-lg overflow-hidden aspect-video">
             {!photoPreview ? (
               <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
             ) : (
@@ -293,65 +334,82 @@ export default function Attendance() {
             )}
           </div>
           <canvas ref={canvasRef} className="hidden" />
+
           <div className="mt-3 flex gap-2">
             {!photoPreview ? (
               <button
                 type="button"
                 disabled={!cameraReady}
                 onClick={capture}
-                className="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 bg-[#3ECF8E] text-[#030303] px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#34B97D] transition-colors disabled:opacity-50"
               >
-                Jepret
+                <Camera size={15} /> Jepret
               </button>
             ) : (
               <button
                 type="button"
                 onClick={retake}
-                className="bg-gray-600 text-white px-4 py-2 rounded text-sm hover:bg-gray-700"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-black/15 dark:border-[#3A3A3A] text-sm text-[#030303] dark:text-[#FAFAFA] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
               >
-                Ambil Ulang
+                <RotateCcw size={15} /> Ambil Ulang
               </button>
             )}
           </div>
-          <p className="text-xs text-gray-500 mt-2">
+
+          <p className="text-xs text-[#898989] mt-2 flex items-center gap-1.5">
+            <MapPin size={13} />
             {lat !== null && lng !== null
               ? `Lokasi: ${lat.toFixed(5)}, ${lng.toFixed(5)}`
               : 'Mengambil lokasi...'}
           </p>
         </div>
 
-        <div className="bg-white dark:bg-gray-800 p-5 rounded-lg shadow">
-          <h2 className="font-semibold mb-3">
-            {mode === 'checkin' ? 'Absen Masuk' : 'Absen Pulang'}
-          </h2>
+        {/* Form absen */}
+        <div className="bg-white dark:bg-[#1F1F1F] rounded-xl border border-black/10 dark:border-[#2E2E2E] p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Send size={18} className="text-[#3ECF8E]" />
+            <h2 className="font-semibold text-[#030303] dark:text-[#FAFAFA]">
+              {mode === 'checkin' ? 'Absen Masuk' : 'Absen Pulang'}
+            </h2>
+          </div>
 
           {today && (
-            <div className="text-sm mb-4 space-y-1">
-              <p>
-                Masuk:{' '}
-                {today.check_in_at
-                  ? `${new Date(today.check_in_at).toLocaleTimeString('id-ID', { hour12: false })} (${today.check_in_status})`
-                  : '-'}
-              </p>
-              <p>
-                Pulang:{' '}
-                {today.check_out_at
-                  ? `${new Date(today.check_out_at).toLocaleTimeString('id-ID', { hour12: false })} (${today.check_out_status})`
-                  : '-'}
-              </p>
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="bg-black/5 dark:bg-white/5 rounded-lg p-3">
+                <p className="text-[11px] text-[#898989]">Masuk</p>
+                <p className="text-sm font-medium text-[#030303] dark:text-[#FAFAFA] mt-0.5 tabular-nums">
+                  {today.check_in_at
+                    ? new Date(today.check_in_at).toLocaleTimeString('id-ID', { hour12: false })
+                    : '-'}
+                </p>
+                {today.check_in_at && (
+                  <p className="text-[11px] text-[#898989] mt-0.5">{today.check_in_status}</p>
+                )}
+              </div>
+              <div className="bg-black/5 dark:bg-white/5 rounded-lg p-3">
+                <p className="text-[11px] text-[#898989]">Pulang</p>
+                <p className="text-sm font-medium text-[#030303] dark:text-[#FAFAFA] mt-0.5 tabular-nums">
+                  {today.check_out_at
+                    ? new Date(today.check_out_at).toLocaleTimeString('id-ID', { hour12: false })
+                    : '-'}
+                </p>
+                {today.check_out_at && (
+                  <p className="text-[11px] text-[#898989] mt-0.5">{today.check_out_status}</p>
+                )}
+              </div>
             </div>
           )}
 
           {mode === 'checkin' && !hasCheckin && (
             <div className="mb-3">
-              <label className="text-xs text-gray-500">Status</label>
+              <label className={labelClass}>Status</label>
               <select
                 value={status}
                 onChange={(e) => {
                   setStatus(e.target.value as any)
                   setNote('')
                 }}
-                className="w-full border rounded px-3 py-2 mt-1 dark:bg-gray-700 dark:border-gray-600"
+                className={`${inputClass} mt-1`}
               >
                 <option value="hadir">Hadir</option>
                 <option value="izin">Izin</option>
@@ -360,29 +418,26 @@ export default function Attendance() {
             </div>
           )}
 
-          {/* Input catatan: hanya untuk izin/sakit di checkin, dan untuk hadir/telat di checkout */}
           {mode === 'checkin' && !hasCheckin && status !== 'hadir' && (
             <div className="mb-3">
-              <label className="text-xs text-gray-500">Catatan alasan (wajib)</label>
+              <label className={labelClass}>Catatan alasan (wajib)</label>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={3}
-                className="w-full border rounded px-3 py-2 mt-1 dark:bg-gray-700 dark:border-gray-600"
+                className={`${inputClass} mt-1 resize-none`}
               />
             </div>
           )}
 
           {mode === 'checkout' && !hasCheckout && !checkoutDisabled && isHadirOrTelat && (
             <div className="mb-3">
-              <label className="text-xs text-gray-500">
-                Catatan rekap kegiatan hari ini (wajib)
-              </label>
+              <label className={labelClass}>Catatan rekap kegiatan hari ini (wajib)</label>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={3}
-                className="w-full border rounded px-3 py-2 mt-1 dark:bg-gray-700 dark:border-gray-600"
+                className={`${inputClass} mt-1 resize-none`}
               />
             </div>
           )}
@@ -391,18 +446,25 @@ export default function Attendance() {
             <button
               disabled={submitting || !sysTime?.is_work_day}
               onClick={submit}
-              className="bg-green-600 text-white px-4 py-2 rounded text-sm hover:bg-green-700 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 bg-[#3ECF8E] text-[#030303] px-4 py-2.5 rounded-lg text-sm font-semibold hover:bg-[#34B97D] transition-colors disabled:opacity-50 w-full sm:w-auto"
             >
-              {submitting
-                ? 'Mengirim...'
-                : mode === 'checkin'
-                ? 'Kirim Absen Masuk'
-                : 'Kirim Absen Pulang'}
+              {submitting ? (
+                <>
+                  <RefreshCw size={15} className="animate-spin" /> Mengirim...
+                </>
+              ) : (
+                <>
+                  <Send size={15} />
+                  {mode === 'checkin' ? 'Kirim Absen Masuk' : 'Kirim Absen Pulang'}
+                </>
+              )}
             </button>
           ) : hasCheckout ? (
-            <p className="text-sm text-green-600 font-medium">Absensi hari ini selesai ✓</p>
+            <p className="text-sm text-[#24B47E] dark:text-[#3ECF8E] font-medium flex items-center gap-1.5">
+              <CheckCircle2 size={16} /> Absensi hari ini selesai
+            </p>
           ) : (
-            <p className="text-sm text-gray-500">Absen pulang tidak tersedia untuk status ini.</p>
+            <p className="text-sm text-[#898989]">Absen pulang tidak tersedia untuk status ini.</p>
           )}
         </div>
       </div>

@@ -156,7 +156,7 @@ Migrasi database berjalan otomatis lewat `/docker-entrypoint-initdb.d` (file `db
 
 ## Penggunaan AI
 
-Selama pengerjaan, AI (Claude) digunakan untuk:
+Selama pengerjaan, AI DeepSeek digunakan untuk:
 
 * Menyusun kerangka kode awal backend (handler HTTP, skema SQL) dan frontend (komponen React, konfigurasi Tailwind).
 * Membantu menelusuri bug (misalnya scan `DATE` Postgres ke tipe Go, bentrok keyword `current_time`, sinkronisasi detik jam sistem).
@@ -164,7 +164,7 @@ Selama pengerjaan, AI (Claude) digunakan untuk:
 
 Semua kode ditinjau, dijalankan, dan diuji langsung di lingkungan lokal sebelum dikumpulkan.
 
----
+----
 
 ## Catatan Implementasi
 
