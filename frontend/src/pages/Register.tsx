@@ -6,6 +6,7 @@ export default function Register() {
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [ok, setOk] = useState(false)
   const navigate = useNavigate()
@@ -44,15 +45,24 @@ export default function Register() {
           className="w-full border rounded px-3 py-2 mb-3"
           required
         />
-        <input
-          type="password"
-          placeholder="Password (min 6)"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full border rounded px-3 py-2 mb-4"
-          required
-          minLength={6}
-        />
+        <div className="relative mb-4">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            placeholder="Password (min 6)"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full border rounded px-3 py-2 pr-16"
+            required
+            minLength={6}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((s) => !s)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-500 hover:text-gray-700"
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        </div>
         <button className="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700">
           Register
         </button>

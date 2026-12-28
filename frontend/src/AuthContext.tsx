@@ -51,18 +51,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let timer: number
 
+    const doIdleLogout = async () => {
+      try {
+        await api.post('/logout')
+      } catch {
+        // ignore
+      }
+      localStorage.removeItem('token')
+      sessionStorage.setItem(
+        'logout_reason',
+        'Sesi Anda berakhir karena tidak ada aktivitas selama 30 menit.'
+      )
+      setUser(null)
+      window.location.href = '/login'
+    }
+
     const resetTimer = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(async () => {
-        try {
-          await api.post('/logout')
-        } catch {
-          // ignore
-        }
-        localStorage.removeItem('token')
-        setUser(null)
-        window.location.href = '/login'
-      }, IDLE_TIMEOUT_MS)
+      timer = window.setTimeout(doIdleLogout, IDLE_TIMEOUT_MS)
     }
 
     const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart']
