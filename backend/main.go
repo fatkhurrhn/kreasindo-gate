@@ -37,11 +37,34 @@ func main() {
 	mux.HandleFunc("/api/me/sessions", handleMySessions)
 	mux.HandleFunc("/api/me/sessions/logout-others", handleMyLogoutOthers)
 	mux.HandleFunc("/api/me/sessions/", handleMySessionAction)
+	mux.HandleFunc("/api/me/balance", handleMyBalance)
+	mux.HandleFunc("/api/me/balance/transactions", handleMyBalanceTransactions)
+
 	mux.HandleFunc("/api/users", handleListUsers)
 	mux.HandleFunc("/api/users/", handleUserAction)
 	mux.HandleFunc("/api/admin/sessions", handleAdminSessions)
 	mux.HandleFunc("/api/admin/sessions/", handleAdminSessionAction)
 	mux.HandleFunc("/api/admin/audit-logs", handleAuditLogs)
+	mux.HandleFunc("/api/admin/set-balance", handleAdminSetBalance)
+	mux.HandleFunc("/api/admin/balance/transactions", handleAdminBalanceTransactions)
+
+	mux.HandleFunc("/api/system/time", handleGetSystemTime)
+	mux.HandleFunc("/api/admin/system/time", handleAdminSystemTime)
+	mux.HandleFunc("/api/admin/attendance-settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			handleGetAttendanceSettings(w, r)
+		} else {
+			handleUpdateAttendanceSettings(w, r)
+		}
+	})
+
+	mux.HandleFunc("/api/attendance/check-in", handleCheckIn)
+	mux.HandleFunc("/api/attendance/check-out", handleCheckOut)
+	mux.HandleFunc("/api/attendance/today", handleAttendanceToday)
+	mux.HandleFunc("/api/attendance/settings", handleUserAttendanceSettings)
+	mux.HandleFunc("/api/attendance/history", handleAttendanceHistory)
+	mux.HandleFunc("/api/admin/attendance", handleAdminAttendance)
+
 	mux.HandleFunc("/uploads/", handleStaticUploads)
 
 	handler := withCORS(mux)

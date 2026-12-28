@@ -11,7 +11,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// GET /api/users?search=&role=&page=&limit=
 func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -58,10 +57,10 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	_ = db.QueryRow(context.Background(),
 		fmt.Sprintf("SELECT COUNT(*) FROM users %s", where), args...).Scan(&total)
 
-		query := fmt.Sprintf(`
+	query := fmt.Sprintf(`
 		SELECT id, email, full_name, role, gender,
 		       COALESCE(to_char(birth_date, 'YYYY-MM-DD'), ''),
-		       city, bio, avatar_url,
+		       city, bio, avatar_url, balance,
 		       to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ')
 		FROM users %s ORDER BY id ASC LIMIT $%d OFFSET $%d
 	`, where, argIdx, argIdx+1)
@@ -77,7 +76,7 @@ func handleListUsers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var x User
 		var bd string
-		if err := rows.Scan(&x.ID, &x.Email, &x.FullName, &x.Role, &x.Gender, &bd, &x.City, &x.Bio, &x.AvatarURL, &x.CreatedAt); err != nil {
+		if err := rows.Scan(&x.ID, &x.Email, &x.FullName, &x.Role, &x.Gender, &bd, &x.City, &x.Bio, &x.AvatarURL, &x.Balance, &x.CreatedAt); err != nil {
 			continue
 		}
 		if bd != "" {
@@ -184,7 +183,6 @@ func handleUserAction(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, http.StatusNotFound, "not found")
 }
 
-// PATCH /api/me/profile  — update full_name, gender, birth_date, city, bio
 func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPatch {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -218,8 +216,8 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		bd = nil
 	}
 	_, err := db.Exec(context.Background(), `
-	UPDATE users SET full_name=$1, gender=$2, birth_date=$3, city=$4, bio=$5 WHERE id=$6
-`, req.FullName, req.Gender, bd, req.City, req.Bio, u.ID)
+		UPDATE users SET full_name=$1, gender=$2, birth_date=$3, city=$4, bio=$5 WHERE id=$6
+	`, req.FullName, req.Gender, bd, req.City, req.Bio, u.ID)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "db error")
 		return

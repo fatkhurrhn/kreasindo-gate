@@ -12,6 +12,12 @@ import Sessions from './pages/Sessions'
 import AuditLogs from './pages/AuditLogs'
 import MyActivity from './pages/MyActivity'
 import MySessions from './pages/MySessions'
+import Attendance from './pages/Attendance'
+import AttendanceHistory from './pages/AttendanceHistory'
+import Balance from './pages/Balance'
+import AdminAttendance from './pages/AdminAttendance'
+import AdminBalances from './pages/AdminBalances'
+import SystemSettings from './pages/SystemSettings'
 
 export default function App() {
   return (
@@ -32,6 +38,9 @@ export default function App() {
             <Route path="profile" element={<Profile />} />
             <Route path="activity" element={<MyActivity />} />
             <Route path="my-sessions" element={<MySessions />} />
+            <Route path="attendance" element={<Attendance />} />
+            <Route path="attendance-history" element={<AttendanceHistory />} />
+            <Route path="balance" element={<Balance />} />
             <Route
               path="users"
               element={
@@ -53,6 +62,30 @@ export default function App() {
               element={
                 <ProtectedRoute adminOnly>
                   <AuditLogs />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin-attendance"
+              element={
+                <ProtectedRoute adminOnly>
+                  <AdminAttendance />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin-balances"
+              element={
+                <ProtectedRoute adminOnly>
+                  <AdminBalances />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="system-settings"
+              element={
+                <ProtectedRoute adminOnly>
+                  <SystemSettings />
                 </ProtectedRoute>
               }
             />

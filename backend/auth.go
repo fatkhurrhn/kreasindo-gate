@@ -27,12 +27,12 @@ func authUser(r *http.Request) (*User, string, string) {
 	err := db.QueryRow(context.Background(), `
 		SELECT u.id, u.email, u.full_name, u.role, u.gender,
 		       COALESCE(to_char(u.birth_date, 'YYYY-MM-DD'), ''),
-		       u.city, u.bio, u.avatar_url,
+		       u.city, u.bio, u.avatar_url, u.balance,
 		       to_char(u.created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ'),
 		       s.last_activity_at, s.expires_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash=$1
-	`, th).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &createdAt, &lastActivityAt, &expiresAt)
+	`, th).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &u.Balance, &createdAt, &lastActivityAt, &expiresAt)
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -138,10 +138,10 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	err := db.QueryRow(context.Background(), `
 		SELECT id, email, full_name, role, password_hash, gender,
 		       COALESCE(to_char(birth_date, 'YYYY-MM-DD'), ''),
-		       city, bio, avatar_url,
+		       city, bio, avatar_url, balance,
 		       to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SSZ')
 		FROM users WHERE email=$1
-	`, req.Email).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &hash, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &createdAt)
+	`, req.Email).Scan(&u.ID, &u.Email, &u.FullName, &u.Role, &hash, &u.Gender, &birthDateStr, &u.City, &u.Bio, &u.AvatarURL, &u.Balance, &createdAt)
 	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "invalid credentials")
 		return

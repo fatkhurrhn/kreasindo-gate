@@ -11,6 +11,7 @@ export type User = {
   city: string
   bio: string
   avatar_url: string
+  balance: number
   created_at: string
 }
 

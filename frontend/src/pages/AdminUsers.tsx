@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import api from '../api'
+import api, { API_BASE } from '../api'
 import type { User } from '../AuthContext'
 import { useAuth } from '../AuthContext'
 import { useToast } from '../components/Toast'
@@ -144,7 +144,22 @@ export default function AdminUsers() {
                 users.map((u) => (
                   <tr key={u.id} className="border-b last:border-0 dark:border-gray-700">
                     <td className="py-3 px-4">{u.id}</td>
-                    <td className="py-3 px-4">{u.full_name}</td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        {u.avatar_url ? (
+                          <img
+                            src={API_BASE + u.avatar_url}
+                            alt="avatar"
+                            className="w-8 h-8 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold">
+                            {u.full_name?.charAt(0)?.toUpperCase()}
+                          </div>
+                        )}
+                        <span>{u.full_name}</span>
+                      </div>
+                    </td>
                     <td className="py-3 px-4">{u.email}</td>
                     <td className="py-3 px-4">
                       <span

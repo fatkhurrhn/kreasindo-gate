@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../AuthContext'
 import { API_BASE } from '../api'
+import { useSystemTime } from '../useSystemTime'
 
 const ADMIN_MENU = [
   { to: '/dashboard', label: 'Overview' },
@@ -9,13 +10,19 @@ const ADMIN_MENU = [
   { to: '/dashboard/users', label: 'Users' },
   { to: '/dashboard/sessions', label: 'Sessions' },
   { to: '/dashboard/audit-logs', label: 'Audit Log' },
+  { to: '/dashboard/admin-attendance', label: 'Pantau Absensi' },
+  { to: '/dashboard/admin-balances', label: 'Kelola Saldo' },
+  { to: '/dashboard/system-settings', label: 'Pengaturan Sistem' },
 ]
 
 const USER_MENU = [
   { to: '/dashboard', label: 'Overview' },
-  { to: '/dashboard/profile', label: 'Profile' },
+  { to: '/dashboard/attendance', label: 'Absensi' },
+  { to: '/dashboard/attendance-history', label: 'Rekap Absensi' },
+  { to: '/dashboard/balance', label: 'Saldo' },
   { to: '/dashboard/activity', label: 'Aktivitas Saya' },
   { to: '/dashboard/my-sessions', label: 'Sesi Saya' },
+  { to: '/dashboard/profile', label: 'Profile' },
 ]
 
 const TITLES: Record<string, string> = {
@@ -26,6 +33,24 @@ const TITLES: Record<string, string> = {
   '/dashboard/audit-logs': 'Audit Log',
   '/dashboard/activity': 'Aktivitas Saya',
   '/dashboard/my-sessions': 'Sesi Saya',
+  '/dashboard/attendance': 'Absensi',
+  '/dashboard/attendance-history': 'Rekap Absensi',
+  '/dashboard/balance': 'Saldo',
+  '/dashboard/admin-attendance': 'Pantau Absensi',
+  '/dashboard/admin-balances': 'Kelola Saldo',
+  '/dashboard/system-settings': 'Pengaturan Sistem',
+}
+
+function formatDateTime(ms: number) {
+  return new Date(ms).toLocaleString('id-ID', {
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
 }
 
 export default function Dashboard() {
@@ -34,6 +59,7 @@ export default function Dashboard() {
   const location = useLocation()
   const [showConfirm, setShowConfirm] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('theme') === 'dark')
+  const { timeMs } = useSystemTime()
 
   useEffect(() => {
     if (dark) document.documentElement.classList.add('dark')
@@ -55,14 +81,14 @@ export default function Dashboard() {
         <div className="p-4 text-lg font-bold border-b border-gray-700">
           Kreasindo Gate
         </div>
-        <nav className="flex-1 p-2 space-y-1">
+        <nav className="flex-1 p-2 space-y-1 overflow-auto">
           {menu.map((m) => {
             const active = location.pathname === m.to
             return (
               <Link
                 key={m.to}
                 to={m.to}
-                className={`block px-3 py-2 rounded ${
+                className={`block px-3 py-2 rounded text-sm ${
                   active ? 'bg-blue-600' : 'hover:bg-gray-800'
                 }`}
               >
@@ -87,6 +113,9 @@ export default function Dashboard() {
             {TITLES[location.pathname] || 'Dashboard'}
           </span>
           <div className="flex items-center gap-4">
+            <span className="text-xs text-gray-500 dark:text-gray-400 hidden md:inline">
+              {timeMs ? formatDateTime(timeMs) : ''}
+            </span>
             <button
               onClick={() => setDark((d) => !d)}
               className="text-sm text-gray-500 dark:text-gray-300 hover:text-gray-800"
